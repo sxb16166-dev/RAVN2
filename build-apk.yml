@@ -1,0 +1,222 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create Android project
+        run: |
+          set -e
+          mkdir -p android && cd android
+          mkdir -p "$(dirname "settings.gradle")"
+          cat > "settings.gradle" <<'SATR_EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "Satr"
+          include ':app'
+          SATR_EOF
+          mkdir -p "$(dirname "build.gradle")"
+          cat > "build.gradle" <<'SATR_EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          SATR_EOF
+          mkdir -p "$(dirname "gradle.properties")"
+          cat > "gradle.properties" <<'SATR_EOF'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          SATR_EOF
+          mkdir -p "$(dirname "app/build.gradle")"
+          cat > "app/build.gradle" <<'SATR_EOF'
+          plugins { id 'com.android.application' }
+
+          android {
+              namespace 'app.satr.personal'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'app.satr.personal'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          SATR_EOF
+          mkdir -p "$(dirname "app/src/main/AndroidManifest.xml")"
+          cat > "app/src/main/AndroidManifest.xml" <<'SATR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="سطر"
+                  android:usesCleartextTraffic="true"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          SATR_EOF
+          mkdir -p "$(dirname "app/src/main/java/app/satr/personal/MainActivity.java")"
+          cat > "app/src/main/java/app/satr/personal/MainActivity.java" <<'SATR_EOF'
+          package app.satr.personal;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              @SuppressWarnings("deprecation")
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  web = new WebView(this);
+                  setContentView(web);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setAllowUniversalAccessFromFileURLs(true);
+                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  web.setWebViewClient(new WebViewClient());
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+              }
+          }
+          SATR_EOF
+          mkdir -p "$(dirname "app/src/main/assets/index.html")"
+          cat > "app/src/main/assets/index.html" <<'SATR_EOF'
+          <!doctype html>
+          <html lang="ar" dir="rtl">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>سطر</title>
+          <style>
+            :root { --bg:#f6f4ef; --card:#fff; --ink:#1d2433; --mute:#6b7385; --acc:#0f766e; --bad:#b42318; }
+            @media (prefers-color-scheme: dark) { :root { --bg:#12161f; --card:#1b212d; --ink:#eef1f6; --mute:#9aa3b5; --acc:#2dd4bf; --bad:#f97066; } }
+            * { box-sizing:border-box; }
+            body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font-family:system-ui,Roboto,sans-serif; padding:16px; display:flex; justify-content:center; align-items:center; }
+            main { width:100%; max-width:460px; background:var(--card); border-radius:16px; padding:22px; }
+            h1 { margin:0 0 4px; font-size:1.6rem; } p, label { color:var(--mute); font-size:.95rem; }
+            label { display:block; margin:14px 0 6px; }
+            input { width:100%; padding:12px; font-size:1rem; border-radius:10px; border:1px solid var(--mute); background:transparent; color:var(--ink); direction:ltr; text-align:left; }
+            .row { display:flex; gap:8px; margin-top:14px; }
+            button { flex:1; padding:13px; font-size:1rem; border:0; border-radius:10px; color:#fff; background:var(--acc); }
+            button.red { background:var(--bad); } button.ghost { background:transparent; color:var(--mute); border:1px solid var(--mute); }
+            #st { margin-top:16px; padding:12px; border-radius:10px; background:var(--bg); line-height:1.8; min-height:72px; word-break:break-word; }
+            .hide { display:none; }
+          </style>
+          </head>
+          <body>
+          <main>
+            <h1>سطر</h1>
+
+            <section id="setup">
+              <p>إعداد لمرة وحدة: اكتب عنوان السيرفر والرمز السري.</p>
+              <label>عنوان السيرفر (مثل http://192.168.1.10:3000)</label>
+              <input id="url" inputmode="url" autocomplete="off">
+              <label>الرمز السري (APP_TOKEN)</label>
+              <input id="tok" type="password" autocomplete="off">
+              <div class="row"><button id="save">حفظ</button></div>
+            </section>
+
+            <section id="ctl" class="hide">
+              <p>اكتب اسم قناة تويتش وشغّل الترجمة.</p>
+              <label>اسم القناة</label>
+              <input id="ch" autocomplete="off" autocapitalize="none">
+              <div class="row"><button id="go">شغّل</button><button id="no" class="red">أوقف</button></div>
+              <div class="row"><button id="cfg" class="ghost">تغيير إعدادات السيرفر</button></div>
+              <div id="st">...</div>
+            </section>
+          </main>
+          <script>
+          const $ = (id) => document.getElementById(id);
+          const store = {
+            get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+            set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+          };
+          const STATE = { connecting:'يتصل بالبث...', running:'يعمل', waiting:'ينتظر بدء البث...' };
+          let timer = null;
+
+          function show() {
+            const ok = store.get('url') && store.get('tok');
+            $('setup').classList.toggle('hide', !!ok);
+            $('ctl').classList.toggle('hide', !ok);
+            $('ch').value = store.get('ch');
+            clearInterval(timer);
+            if (ok) { poll(); timer = setInterval(poll, 2000); }
+          }
+          async function api(path, method, body) {
+            const base = store.get('url').replace(/\/+$/, '');
+            const r = await fetch(base + path, {
+              method: method || 'GET',
+              headers: { 'Authorization': 'Bearer ' + store.get('tok'), 'Content-Type': 'application/json' },
+              body: body ? JSON.stringify(body) : undefined
+            });
+            const j = await r.json().catch(() => ({ ok:false, error:'رد غير مفهوم من السيرفر' }));
+            if (r.status === 401) throw new Error('الرمز السري غير صحيح');
+            return j;
+          }
+          async function poll() {
+            try {
+              const s = await api('/status');
+              $('st').textContent = s.running
+                ? `${STATE[s.state] || s.state} | القناة: ${s.channel} | ترجمات: ${s.sent}` + (s.last ? `\n${s.last}` : '') + (s.error ? `\nتنبيه: ${s.error}` : '')
+                : 'متوقف.';
+            } catch (e) { $('st').textContent = 'تعذر الوصول للسيرفر: ' + e.message; }
+          }
+          $('save').onclick = () => { store.set('url', $('url').value.trim()); store.set('tok', $('tok').value.trim()); show(); };
+          $('cfg').onclick = () => { store.set('url',''); store.set('tok',''); $('url').value=''; $('tok').value=''; show(); };
+          $('go').onclick = async () => {
+            const ch = $('ch').value.trim(); store.set('ch', ch);
+            $('st').textContent = 'جاري التشغيل...';
+            try { const r = await api('/start', 'POST', { channel: ch }); if (!r.ok) $('st').textContent = 'تعذر التشغيل: ' + r.error; else poll(); }
+            catch (e) { $('st').textContent = 'تعذر الوصول للسيرفر: ' + e.message; }
+          };
+          $('no').onclick = async () => { try { await api('/stop', 'POST'); poll(); } catch (e) { $('st').textContent = e.message; } };
+          show();
+          </script>
+          </body>
+          </html>
+          SATR_EOF
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: satr-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
